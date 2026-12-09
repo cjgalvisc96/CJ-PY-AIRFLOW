@@ -1,0 +1,88 @@
+{{- if .Values.prometheus.enabled }}
+{{- $p := .Values.prometheus }}
+{{- $ns := .Values.global.airflowNamespace }}
+{{- $rel := .Values.global.airflowReleaseName }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  labels: {{- include "platform.labels" . | nindent 4 }}
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+    # Airflow + pipeline metrics are pushed by the Airflow chart's OTel Collector to /api/v1/otlp
+    otlp:
+      promote_resource_attributes: [service.name, deployment.environment]
+      keep_identifying_resource_attributes: true
+    storage:
+      tsdb:
+        out_of_order_time_window: 30m
+    rule_files: [/etc/prometheus/alerts.yml]
+    scrape_configs:
+      - job_name: prometheus
+        static_configs: [{targets: ["localhost:9090"]}]
+      - job_name: flower
+        static_configs: [{targets: ["{{ $rel }}-flower.{{ $ns }}.svc:5555"]}]
+      {{- if .Values.weaviate.enabled }}
+      - job_name: weaviate
+        static_configs: [{targets: ["weaviate.{{ .Release.Namespace }}.svc:2112"]}]
+      {{- end }}
+  alerts.yml: |
+{{ .Files.Get "files/prometheus/alerts.yml" | indent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  labels: {{- include "platform.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "platform.selector" "prometheus" | nindent 4 }}
+  ports: [{name: http, port: 9090}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: prometheus
+  labels: {{- include "platform.labels" . | nindent 4 }}
+spec:
+  serviceName: prometheus
+  replicas: 1
+  selector:
+    matchLabels: {{- include "platform.selector" "prometheus" | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "platform.selector" "prometheus" | nindent 8 }}
+        {{- include "platform.labels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ .Files.Get "files/prometheus/alerts.yml" | sha256sum }}
+    spec:
+      securityContext:
+        {{- include "platform.podSecurity" . | nindent 8 }}
+        fsGroup: 65534
+        runAsUser: 65534
+        runAsNonRoot: true
+      containers:
+        - name: prometheus
+          image: {{ $p.image }}
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time={{ $p.retention }}
+            - --web.enable-otlp-receiver
+            - --web.enable-lifecycle
+          ports: [{containerPort: 9090, name: http}]
+          readinessProbe:
+            httpGet: {path: /-/ready, port: 9090}
+          resources: {{- toYaml $p.resources | nindent 12 }}
+          volumeMounts:
+            - {name: config, mountPath: /etc/prometheus}
+            - {name: data, mountPath: /prometheus}
+      volumes:
+        - name: config
+          configMap: {name: prometheus-config}
+  volumeClaimTemplates:
+    {{- include "platform.pvc" (dict "root" . "size" $p.storage) | nindent 4 }}
+{{- end }}

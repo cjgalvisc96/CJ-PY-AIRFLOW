@@ -1,0 +1,165 @@
+[project]
+name = "airflow-pipelines"
+version = "1.0.0"
+description = "Real-life Apache Airflow 3 pipelines (simple, normal, complex/RAG) with CeleryExecutor, OpenTelemetry, Prometheus, Grafana and Helm."
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+authors = [{ name = "Cristian Galvis" }]
+# Runtime deps of the library. The Airflow image + the official constraints file pin the
+# exact versions (see Dockerfile); Airflow itself is provided by the image.
+dependencies = [
+    "weaviate-client>=4.16",
+    "opentelemetry-api>=1.30",
+    "opentelemetry-sdk>=1.30",
+    "opentelemetry-exporter-otlp-proto-http>=1.30",
+]
+
+[project.scripts]
+airflow-pipelines = "airflow_pipelines.cli:main"
+
+[dependency-groups]
+# Local/CI runtime that mirrors the image. Install with the constraints file:
+#   task env:create   (uv sync + official Airflow constraints)
+airflow = [
+    "apache-airflow[celery,otel,statsd]==3.3.2",
+    "apache-airflow-providers-postgres",
+    "apache-airflow-providers-amazon",
+    "apache-airflow-providers-http",
+    "apache-airflow-providers-common-sql",
+    "apache-airflow-providers-standard",
+]
+dev = [
+    "pyright>=1.1.380",
+    "import-linter>=2.1",
+    "vulture>=2.11",
+]
+lint = [
+    "ruff>=0.6",
+]
+test = [
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "pytest-mock>=3.14",
+    "pytest-xdist>=3.6",       # parallel execution (-n)
+    "pytest-randomly>=3.15",   # random order every run: catches hidden coupling between tests
+    "pytest-docker-tools>=3.1",
+    "requests-mock>=1.12",
+    "moto[s3]>=5.0",
+]
+docs = [
+    "mkdocs-material>=9.5",
+    "playwright>=1.48",
+]
+
+[tool.uv]
+default-groups = ["airflow", "dev", "lint", "test"]
+
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"airflow_pipelines.recipes" = ["samples/*.json"]
+
+# --------------------------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "dags", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM", "RUF", "AIR"]
+ignore = [
+    "RUF012",  # Airflow operators declare template_fields as plain class attributes
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["airflow_pipelines", "tests"]
+
+# --------------------------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "dags", "."]
+# Parallel by default; --dist loadscope keeps a module's fixtures on one worker.
+# Integration (Docker) and e2e (running stack) tiers are opt-in: `task test:integration`, `task test:e2e`.
+addopts = "-q -ra --strict-markers -n 4 --dist loadscope -m 'not integration and not e2e'"
+markers = [
+    "integration: real services started in Docker with pytest-docker-tools",
+    "e2e: whole DAG runs against a running deployment (docker compose, Whirl or Kubernetes)",
+]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+    "ignore::PendingDeprecationWarning",
+    "ignore::UserWarning",
+]
+
+# --------------------------------------------------------------------------------- coverage
+[tool.coverage.run]
+branch = true
+source = ["src/airflow_pipelines", "dags"]
+omit = ["*/__main__.py"]
+
+[tool.coverage.report]
+fail_under = 97
+show_missing = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "\\.\\.\\.",
+]
+
+# --------------------------------------------------------------------------------- types / dead code
+[tool.pyright]
+include = ["src"]
+extraPaths = ["src", "dags"]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+reportMissingImports = true
+
+[tool.vulture]
+paths = ["src", "dags"]
+min_confidence = 70
+
+# --------------------------------------------------------------------------------- architecture
+# Machine-checked boundaries (task check:architecture, tests/architecture/).
+# Layout: dags/ (orchestration only)  ->  pipelines (weather | orders | recipes)  ->  common (kernel)
+[tool.importlinter]
+root_packages = ["airflow_pipelines"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers: cli -> independent pipelines -> common kernel"
+type = "layers"
+layers = [
+    "airflow_pipelines.cli",
+    "airflow_pipelines.weather | airflow_pipelines.orders | airflow_pipelines.recipes",
+    "airflow_pipelines.common",
+]
+
+[[tool.importlinter.contracts]]
+name = "Pure business rules are framework-free"
+type = "forbidden"
+source_modules = [
+    "airflow_pipelines.orders.validation",
+    "airflow_pipelines.recipes.chunking",
+]
+forbidden_modules = ["airflow", "boto3", "weaviate", "opentelemetry", "requests"]
+
+[[tool.importlinter.contracts]]
+name = "Weaviate only behind the vector-store adapter"
+type = "forbidden"
+source_modules = [
+    "airflow_pipelines.common",
+    "airflow_pipelines.weather",
+    "airflow_pipelines.orders",
+    "airflow_pipelines.recipes.pipeline",
+    "airflow_pipelines.recipes.chunking",
+    "airflow_pipelines.recipes.embeddings",
+]
+forbidden_modules = ["weaviate"]
+allow_indirect_imports = true

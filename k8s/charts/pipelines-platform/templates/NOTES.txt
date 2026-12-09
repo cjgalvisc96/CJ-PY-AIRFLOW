@@ -1,0 +1,14 @@
+Platform services for the Airflow pipelines are installed in namespace {{ .Release.Namespace }}.
+
+Port-forward the UIs:
+{{- if .Values.grafana.enabled }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/grafana 3000:3000        # admin / (secret grafana-admin)
+{{- end }}
+{{- if .Values.prometheus.enabled }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/prometheus 9090:9090
+{{- end }}
+{{- if .Values.jaeger.enabled }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/jaeger 16686:16686
+{{- end }}
+
+Next: install Airflow with the official chart and k8s/values/airflow/*.yaml (task k8s:deploy).

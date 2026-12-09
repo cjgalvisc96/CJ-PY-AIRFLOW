@@ -1,0 +1,10 @@
+apiVersion: v2
+name: pipelines-platform
+description: >-
+  Data and observability services used by the Airflow pipelines: warehouse Postgres, S3 (RustFS),
+  Weaviate, Prometheus (OTLP receiver + alerts), Grafana (provisioned dashboard) and Jaeger.
+  Airflow itself is deployed with the official apache-airflow/airflow chart (see k8s/values/airflow).
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+keywords: [airflow, observability, opentelemetry, weaviate, s3]

@@ -1,0 +1,22 @@
+{
+  "name": "Banana Bread",
+  "cuisine": "American",
+  "servings": 10,
+  "ingredients": [
+    "3 ripe bananas",
+    "80 g melted butter",
+    "150 g sugar",
+    "1 egg",
+    "1 tsp vanilla",
+    "1 tsp baking soda",
+    "pinch of salt",
+    "190 g flour",
+    "walnuts (optional)"
+  ],
+  "instructions": [
+    "Mash bananas and mix with butter.",
+    "Stir in sugar, egg and vanilla.",
+    "Add baking soda, salt and flour.",
+    "Pour into a loaf pan and bake at 175C for 60 minutes."
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "Brown Butter Chocolate Chip Cookies",
+  "cuisine": "American",
+  "servings": 24,
+  "ingredients": [
+    "225 g butter, browned and cooled",
+    "200 g brown sugar",
+    "100 g white sugar",
+    "2 eggs",
+    "1 tsp vanilla",
+    "280 g flour",
+    "1 tsp baking soda",
+    "1 tsp salt",
+    "300 g dark chocolate chips"
+  ],
+  "instructions": [
+    "Whisk browned butter with both sugars.",
+    "Beat in eggs and vanilla.",
+    "Fold in flour, baking soda and salt, then the chocolate.",
+    "Chill the dough 1 hour.",
+    "Bake spoonfuls at 180C for 10 to 12 minutes."
+  ]
+}

@@ -1,0 +1,63 @@
+{{- if .Values.warehouse.enabled }}
+{{- $w := .Values.warehouse }}
+{{- if not $w.existingSecret }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: warehouse-credentials
+  labels: {{- include "platform.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  username: {{ $w.username | quote }}
+  password: {{ $w.password | quote }}
+---
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: warehouse
+  labels: {{- include "platform.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "platform.selector" "warehouse" | nindent 4 }}
+  ports:
+    - name: postgres
+      port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: warehouse
+  labels: {{- include "platform.labels" . | nindent 4 }}
+spec:
+  serviceName: warehouse
+  replicas: 1
+  selector:
+    matchLabels: {{- include "platform.selector" "warehouse" | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "platform.selector" "warehouse" | nindent 8 }}
+        {{- include "platform.labels" . | nindent 8 }}
+    spec:
+      securityContext: {{- include "platform.podSecurity" . | nindent 8 }}
+      containers:
+        - name: postgres
+          image: {{ $w.image }}
+          ports: [{containerPort: 5432, name: postgres}]
+          env:
+            - name: POSTGRES_DB
+              value: {{ $w.database | quote }}
+            - name: POSTGRES_USER
+              valueFrom: {secretKeyRef: {name: {{ include "platform.warehouseSecret" . }}, key: username}}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: {{ include "platform.warehouseSecret" . }}, key: password}}
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          readinessProbe:
+            exec: {command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\""]}
+            periodSeconds: 10
+          resources: {{- toYaml $w.resources | nindent 12 }}
+          volumeMounts: [{name: data, mountPath: /var/lib/postgresql/data}]
+  volumeClaimTemplates:
+    {{- include "platform.pvc" (dict "root" . "size" $w.storage) | nindent 4 }}
+{{- end }}

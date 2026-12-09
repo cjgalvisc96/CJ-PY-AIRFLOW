@@ -1,0 +1,26 @@
+[
+  {
+    "id": "open-meteo-forecast",
+    "priority": 10,
+    "httpRequest": {
+      "method": "GET",
+      "path": "/v1/forecast"
+    },
+    "httpResponseTemplate": {
+      "templateType": "VELOCITY",
+      "template": "{\n  \"statusCode\": 200,\n  \"headers\": {\"Content-Type\": [\"application/json\"]},\n  \"body\": {\n    \"latitude\": $!request.queryStringParameters['latitude'][0],\n    \"longitude\": $!request.queryStringParameters['longitude'][0],\n    \"timezone\": \"UTC\",\n    \"daily_units\": {\"time\": \"iso8601\", \"temperature_2m_max\": \"°C\", \"temperature_2m_min\": \"°C\", \"precipitation_sum\": \"mm\", \"wind_speed_10m_max\": \"km/h\"},\n    \"daily\": {\n      \"time\": [\"$!request.queryStringParameters['start_date'][0]\"],\n      \"temperature_2m_max\": [21.4],\n      \"temperature_2m_min\": [9.8],\n      \"precipitation_sum\": [3.2],\n      \"wind_speed_10m_max\": [14.0]\n    }\n  }\n}"
+    }
+  },
+  {
+    "id": "frankfurter-rates",
+    "priority": 5,
+    "httpRequest": {
+      "method": "GET",
+      "path": "/v1/\\d{4}-\\d{2}-\\d{2}"
+    },
+    "httpResponseTemplate": {
+      "templateType": "VELOCITY",
+      "template": "#set($date = $request.path.substring(4))\n{\n  \"statusCode\": 200,\n  \"headers\": {\"Content-Type\": [\"application/json\"]},\n  \"body\": {\"amount\": 1.0, \"base\": \"USD\", \"date\": \"$date\",\n           \"rates\": {\"BRL\": 5.42, \"EUR\": 0.92, \"GBP\": 0.79, \"MXN\": 17.1}}\n}"
+    }
+  }
+]

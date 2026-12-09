@@ -1,0 +1,19 @@
+# kind / local cluster. Bundled Postgres for the metadata DB, connections pointing at the
+# in-cluster replicas from the pipelines-platform chart (namespace "platform").
+workers:
+  celery:
+    replicas: 2
+  resources:
+    requests: {cpu: 100m, memory: 512Mi}
+
+extraSecrets:
+  airflow-pipelines-connections:
+    stringData: |
+      AIRFLOW_CONN_WAREHOUSE: "postgres://warehouse:warehouse@warehouse.platform.svc:5432/warehouse"
+      AIRFLOW_CONN_MINIO: '{"conn_type": "aws", "login": "pipelines", "password": "pipelines123", "extra": {"endpoint_url": "http://s3.platform.svc:9000", "region_name": "us-east-1"}}'
+      AIRFLOW_CONN_OPEN_METEO: '{"conn_type": "http", "host": "https://api.open-meteo.com"}'
+      AIRFLOW_CONN_FX_API: '{"conn_type": "http", "host": "https://api.frankfurter.dev"}'
+      AIRFLOW_CONN_WEAVIATE_DEFAULT: '{"conn_type": "generic", "host": "weaviate.platform.svc", "port": 8080, "extra": {"grpc_port": 50051}}'
+
+postgresql:
+  enabled: true

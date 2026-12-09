@@ -1,0 +1,263 @@
+version: "3"
+
+vars:
+  PY: "uv run --no-sync"
+  AIRFLOW_VERSION: "3.3.2"
+  PYTHON_VERSION: "3.12"
+  CONSTRAINTS: "https://raw.githubusercontent.com/apache/airflow/constraints-{{.AIRFLOW_VERSION}}/constraints-{{.PYTHON_VERSION}}.txt"
+  IMAGE: '{{.IMAGE | default "airflow-pipelines:local"}}'
+  WHIRL: "{{.ROOT_DIR}}/.whirl/whirl"
+  WHIRL_ENVS: "{{.ROOT_DIR}}/whirl/envs"
+  KIND_CLUSTER: airflow-pipelines
+  KCTX: kind-airflow-pipelines
+  DAGS: simple_weather_daily normal_orders_daily complex_recipes_ingestion
+  YESTERDAY:
+    sh: date -u -d yesterday +%F 2>/dev/null || date -u -v-1d +%F
+
+silent: true
+
+tasks:
+  default:
+    cmds: [task --list]
+
+  deps:check:
+    internal: true
+    cmds:
+      - |
+        missing=""
+        for tool in uv docker; do command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"; done
+        [ -z "$missing" ] || { echo "Missing required tools:$missing" >&2; exit 1; }
+
+  # ------------------------------------------------------------------ environment
+  env:create:
+    desc: Create .venv (Python {{.PYTHON_VERSION}}) with Airflow {{.AIRFLOW_VERSION}} + all groups, pinned by the official constraints
+    deps: [deps:check]
+    cmds:
+      - uv venv --python {{.PYTHON_VERSION}} .venv
+      - uv pip install -e . --group airflow --group dev --group lint --group test --constraint {{.CONSTRAINTS}}
+      - '[ -f .env ] || cp .env.example .env'
+
+  # ------------------------------------------------------------------ quality gates
+  check:linter:
+    desc: ruff lint + format check
+    cmds:
+      - "{{.PY}} ruff check src dags tests docker scripts"
+      - "{{.PY}} ruff format --check src dags tests docker scripts"
+
+  check:types:
+    desc: Static type checking (pyright)
+    cmds: ["{{.PY}} pyright"]
+
+  check:deadcode:
+    desc: Dead code detection (vulture)
+    cmds: ["{{.PY}} vulture"]
+
+  check:architecture:
+    desc: Enforce module boundaries (import-linter contracts in pyproject.toml)
+    cmds: ["{{.PY}} lint-imports"]
+
+  check:helm:
+    desc: Lint and render both Helm releases for dev and prod
+    cmds:
+      - helm lint k8s/charts/pipelines-platform -f k8s/charts/pipelines-platform/values-dev.yaml
+      - helm lint k8s/charts/pipelines-platform -f k8s/charts/pipelines-platform/values-prod.yaml
+      - helm repo add apache-airflow https://airflow.apache.org >/dev/null 2>&1 || true
+      - |
+        set -o pipefail
+        for env in dev prod; do
+          helm template airflow apache-airflow/airflow --version 1.22.0 -n airflow \
+            -f k8s/values/airflow/values.yaml -f k8s/values/airflow/values-$env.yaml \
+            | {{.PY}} python scripts/helm_env_lint.py >/dev/null
+          echo "airflow chart renders for $env"
+        done
+
+  check:quality:
+    desc: Lint, types, dead code and the coverage gate (>= 97%)
+    cmds:
+      - task: check:linter
+      - task: check:types
+      - task: check:deadcode
+      - task: test:coverage
+
+  check:all:
+    desc: Every gate (what CI runs)
+    cmds:
+      - task: check:quality
+      - task: check:architecture
+      - task: check:helm
+
+  fix:linter:
+    desc: Auto-fix lint issues and format
+    cmds:
+      - "{{.PY}} ruff check --fix src dags tests docker scripts"
+      - "{{.PY}} ruff format src dags tests docker scripts"
+
+  # ------------------------------------------------------------------ tests
+  test:unit:
+    desc: Unit tier (library, no Airflow DB, no Docker)
+    cmds: ["{{.PY}} pytest tests/unit {{.CLI_ARGS}}"]
+
+  test:dags:
+    desc: DAG tier (integrity + every TaskFlow callable)
+    cmds: ["{{.PY}} pytest tests/dags {{.CLI_ARGS}}"]
+
+  test:coverage:
+    desc: Unit + DAG + architecture tiers with coverage (>= 97% enforced)
+    cmds: ["{{.PY}} pytest --cov --cov-report=term-missing --cov-report=xml {{.CLI_ARGS}}"]
+
+  test:integration:
+    desc: Integration tier against real Postgres / RustFS / Weaviate containers (pytest-docker-tools)
+    deps: [deps:check]
+    cmds: ["{{.PY}} pytest -m integration -n 0 -p no:randomly tests/integration {{.CLI_ARGS}}"]
+
+  test:e2e:
+    desc: 'E2E tier against a running deployment (default: docker compose on :8080)'
+    env:
+      AIRFLOW_E2E_URL: '{{.AIRFLOW_E2E_URL | default "http://localhost:8080"}}'
+      AIRFLOW_E2E_SEEDED: "1"
+    cmds: ["{{.PY}} pytest -m e2e -n 0 -p no:randomly tests/e2e {{.CLI_ARGS}}"]
+
+  test:all:
+    desc: Every tier (needs Docker and a running stack)
+    cmds:
+      - task: test:coverage
+      - task: test:integration
+      - task: stack:seed
+      - task: test:e2e
+
+  # ------------------------------------------------------------------ docker compose stack
+  image:build:
+    desc: Build the Airflow image (official image + library + DAGs)
+    cmds: ["docker build -t {{.IMAGE}} --build-arg AIRFLOW_VERSION={{.AIRFLOW_VERSION}} --build-arg PYTHON_VERSION={{.PYTHON_VERSION}} ."]
+
+  stack:up:
+    desc: 'Start Airflow (Celery + Flower) + data services + OTel/Prometheus/Grafana/Jaeger'
+    cmds:
+      - '[ -f .env ] || cp .env.example .env'
+      - docker compose up -d --build --wait
+      - |
+        echo "Airflow    http://localhost:8080  (airflow/airflow)"
+        echo "Flower     http://localhost:5555"
+        echo "Grafana    http://localhost:3000  (admin/admin)"
+        echo "Prometheus http://localhost:9090"
+        echo "Jaeger     http://localhost:16686"
+        echo "RustFS     http://localhost:9001  (pipelines/pipelines123)"
+
+  stack:seed:
+    desc: Simulate the partner order drop (yesterday) and recipe uploads (today)
+    cmds:
+      - docker compose exec -T airflow-worker airflow-pipelines seed-orders --ds {{.YESTERDAY}}
+      - docker compose exec -T airflow-worker airflow-pipelines seed-recipes --ds $(date -u +%F)
+
+  stack:scale:
+    desc: 'Scale Celery workers, e.g. task stack:scale -- 4'
+    cmds: ["docker compose up -d --no-recreate --scale airflow-worker={{.CLI_ARGS | default 2}}"]
+
+  stack:logs:
+    desc: Tail logs of the compose stack
+    cmds: ["docker compose logs -f --tail=100 {{.CLI_ARGS}}"]
+
+  stack:down:
+    desc: Stop the compose stack and delete its volumes
+    cmds: ["docker compose down -v --remove-orphans"]
+
+  # ------------------------------------------------------------------ whirl
+  whirl:install:
+    desc: Install the whirl CLI into .whirl/ (git-ignored)
+    status: ['test -x {{.WHIRL}}']
+    cmds: ["git clone --depth 1 https://github.com/godatadriven/whirl.git .whirl"]
+
+  whirl:start:
+    desc: Start the offline Whirl environment interactively (UI on :5000, admin/admin)
+    deps: [whirl:install]
+    dir: dags
+    cmds: ["{{.WHIRL}} -d {{.WHIRL_ENVS}} -e pipelines"]
+
+  whirl:ci:
+    desc: 'Run one DAG in Whirl CI mode, e.g. task whirl:ci DAG=normal_orders_daily'
+    deps: [whirl:install]
+    dir: dags
+    requires: {vars: [DAG]}
+    cmds: ["{{.WHIRL}} ci -d {{.WHIRL_ENVS}} -e pipelines -i {{.DAG}}"]
+
+  whirl:ci:all:
+    desc: Run every pipeline through Whirl CI (fresh environment per DAG)
+    deps: [whirl:install]
+    dir: dags
+    cmds:
+      - for: {var: DAGS, split: " "}
+        cmd: "{{.WHIRL}} ci -d {{.WHIRL_ENVS}} -e pipelines -i {{.ITEM}}"
+
+  whirl:stop:
+    desc: Stop the Whirl environment
+    dir: dags
+    cmds: ["{{.WHIRL}} stop -d {{.WHIRL_ENVS}} -e pipelines"]
+
+  # ------------------------------------------------------------------ kubernetes (helm)
+  k8s:up:
+    desc: Create the local kind cluster
+    status: ['kind get clusters | grep -qx {{.KIND_CLUSTER}}']
+    cmds: ["kind create cluster --config k8s/kind-config.yaml --wait 120s"]
+
+  k8s:deploy:
+    desc: 'Build + load the image and helm-install platform + Airflow (ENV=dev|prod)'
+    deps: [k8s:up]
+    cmds:
+      - task: image:build
+      - ENV={{.ENV | default "dev"}} k8s/deploy.sh
+
+  k8s:seed:
+    desc: Seed sample partner orders and recipes inside the cluster
+    cmds:
+      - kubectl --context {{.KCTX}} -n airflow exec deploy/airflow-worker -c worker -- airflow-pipelines seed-orders --ds {{.YESTERDAY}} 2>/dev/null || kubectl --context {{.KCTX}} -n airflow exec sts/airflow-worker -c worker -- airflow-pipelines seed-orders --ds {{.YESTERDAY}}
+      - kubectl --context {{.KCTX}} -n airflow exec sts/airflow-worker -c worker -- airflow-pipelines seed-recipes --ds $(date -u +%F)
+
+  k8s:port-forward:
+    desc: Port-forward Airflow (8090), Flower (5556), Grafana (3002), Prometheus (9091), Jaeger (16687)
+    cmds:
+      - |
+        kubectl --context {{.KCTX}} -n airflow port-forward svc/airflow-api-server 8090:8080 &
+        kubectl --context {{.KCTX}} -n airflow port-forward svc/airflow-flower 5556:5555 &
+        kubectl --context {{.KCTX}} -n platform port-forward svc/grafana 3002:3000 &
+        kubectl --context {{.KCTX}} -n platform port-forward svc/prometheus 9091:9090 &
+        kubectl --context {{.KCTX}} -n platform port-forward svc/jaeger 16687:16686 &
+        wait
+
+  k8s:e2e:
+    desc: Run the e2e tier against the cluster (needs task k8s:port-forward in another shell)
+    cmds:
+      - task: test:e2e
+        vars: {AIRFLOW_E2E_URL: "http://localhost:8090"}
+
+  k8s:down:
+    desc: Delete the kind cluster
+    cmds: ["kind delete cluster --name {{.KIND_CLUSTER}}"]
+
+  # ------------------------------------------------------------------ docs
+  docs:screenshots:
+    desc: Capture Playwright screenshots of every UI into docs/assets/screenshots (stack must be up)
+    cmds:
+      - task: docs:deps
+      - "{{.PY}} python -m playwright install chromium >/dev/null"
+      - "{{.PY}} python scripts/screenshots.py {{.CLI_ARGS}}"
+
+  docs:serve:
+    desc: Serve the documentation site (mkdocs-material)
+    deps: [docs:deps]
+    cmds: ["{{.PY}} mkdocs serve -a localhost:8008"]
+
+  docs:build:
+    desc: Build the documentation site (strict)
+    deps: [docs:deps]
+    cmds: ["{{.PY}} mkdocs build --strict"]
+
+  docs:deps:
+    internal: true
+    cmds: ["uv pip install -q --group docs"]
+
+  # ------------------------------------------------------------------ housekeeping
+  clean:cache:
+    desc: Remove caches and build artifacts
+    cmds:
+      - rm -rf .pytest_cache .ruff_cache .import_linter_cache .coverage coverage.xml htmlcov site 2>/dev/null || true
+      - find . -type d -name __pycache__ -not -path './.git/*' -not -path './.venv/*' -prune -exec rm -rf {} + 2>/dev/null || true

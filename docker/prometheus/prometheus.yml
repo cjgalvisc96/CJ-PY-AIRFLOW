@@ -1,0 +1,38 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+# Airflow + pipeline metrics are *pushed* by the OTel Collector to /api/v1/otlp.
+otlp:
+  promote_resource_attributes: [service.name, deployment.environment]
+  keep_identifying_resource_attributes: true
+
+storage:
+  tsdb:
+    out_of_order_time_window: 30m
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: otel-collector-internal
+    static_configs:
+      - targets: ["otel-collector:8888"]
+
+  # Celery workers / tasks as seen by Flower
+  - job_name: flower
+    static_configs:
+      - targets: ["flower:5555"]
+
+  # Celery broker queue depth
+  - job_name: redis
+    static_configs:
+      - targets: ["redis-exporter:9121"]
+
+  - job_name: weaviate
+    static_configs:
+      - targets: ["weaviate:2112"]

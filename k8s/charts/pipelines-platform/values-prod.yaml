@@ -1,0 +1,23 @@
+# Production: data services are managed (RDS/Aurora Postgres, S3, Weaviate Cloud) and wired in
+# through the Airflow connections secret. Only observability runs in-cluster, with secrets
+# provided externally (e.g. External Secrets Operator) and bigger retention/resources.
+global:
+  storageClass: gp3
+warehouse:
+  enabled: false
+s3:
+  enabled: false
+weaviate:
+  enabled: false
+prometheus:
+  retention: 30d
+  storage: 50Gi
+  resources:
+    requests: {cpu: 500m, memory: 2Gi}
+    limits: {memory: 6Gi}
+grafana:
+  existingSecret: grafana-admin   # managed by External Secrets
+jaeger:
+  resources:
+    requests: {cpu: 200m, memory: 512Mi}
+    limits: {memory: 2Gi}

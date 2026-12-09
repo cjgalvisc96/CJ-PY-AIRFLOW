@@ -1,0 +1,85 @@
+{{- if .Values.grafana.enabled }}
+{{- $g := .Values.grafana }}
+{{- if not $g.existingSecret }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: grafana-admin
+  labels: {{- include "platform.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  admin-user: {{ $g.adminUser | quote }}
+  admin-password: {{ $g.adminPassword | quote }}
+---
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-provisioning
+  labels: {{- include "platform.labels" . | nindent 4 }}
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    datasources:
+      - {name: Prometheus, uid: prometheus, type: prometheus, access: proxy, url: "http://prometheus:9090", isDefault: true}
+      - {name: Jaeger, uid: jaeger, type: jaeger, access: proxy, url: "http://jaeger:16686"}
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - {name: airflow-pipelines, folder: Airflow, type: file, options: {path: /var/lib/grafana/dashboards}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards
+  labels: {{- include "platform.labels" . | nindent 4 }}
+data:
+{{ (.Files.Glob "files/grafana/*.json").AsConfig | indent 2 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  labels: {{- include "platform.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "platform.selector" "grafana" | nindent 4 }}
+  ports: [{name: http, port: 3000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  labels: {{- include "platform.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "platform.selector" "grafana" | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "platform.selector" "grafana" | nindent 8 }}
+        {{- include "platform.labels" . | nindent 8 }}
+      annotations:
+        checksum/dashboards: {{ (.Files.Glob "files/grafana/*.json").AsConfig | sha256sum }}
+    spec:
+      securityContext: {{- include "platform.podSecurity" . | nindent 8 }}
+      containers:
+        - name: grafana
+          image: {{ $g.image }}
+          ports: [{containerPort: 3000, name: http}]
+          env:
+            - name: GF_SECURITY_ADMIN_USER
+              valueFrom: {secretKeyRef: {name: {{ $g.existingSecret | default "grafana-admin" }}, key: admin-user}}
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom: {secretKeyRef: {name: {{ $g.existingSecret | default "grafana-admin" }}, key: admin-password}}
+          readinessProbe:
+            httpGet: {path: /api/health, port: 3000}
+          resources: {{- toYaml $g.resources | nindent 12 }}
+          volumeMounts:
+            - {name: provisioning, mountPath: /etc/grafana/provisioning/datasources/datasources.yaml, subPath: datasources.yaml}
+            - {name: provisioning, mountPath: /etc/grafana/provisioning/dashboards/dashboards.yaml, subPath: dashboards.yaml}
+            - {name: dashboards, mountPath: /var/lib/grafana/dashboards}
+      volumes:
+        - {name: provisioning, configMap: {name: grafana-provisioning}}
+        - {name: dashboards, configMap: {name: grafana-dashboards}}
+{{- end }}

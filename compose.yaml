@@ -1,0 +1,343 @@
+# Local "production-like" stack:
+#   Airflow 3 with CeleryExecutor (api-server, scheduler, dag-processor, triggerer, 2 celery workers, Flower)
+#   Data services: warehouse Postgres, RustFS (S3-compatible, MinIO replacement), Weaviate (vector DB)
+#   Observability: OpenTelemetry Collector -> Prometheus (metrics) + Jaeger (traces) -> Grafana
+#
+#   docker compose up -d --build        # or: make up
+#
+# UIs: Airflow http://localhost:8080 (airflow/airflow) | Flower http://localhost:5555
+#      Grafana http://localhost:3000 (admin/admin)    | Prometheus http://localhost:9090
+#      Jaeger  http://localhost:16686                 | RustFS console http://localhost:9001
+#
+# WARNING: development credentials. Use a secrets backend in production (see k8s/).
+---
+x-airflow-common: &airflow-common
+  image: ${AIRFLOW_IMAGE_NAME:-airflow-pipelines:local}
+  build:
+    context: .
+    args:
+      AIRFLOW_VERSION: "3.3.2"
+      PYTHON_VERSION: "3.12"
+  env_file:
+    - path: .env
+      required: false
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: CeleryExecutor
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.api_fastapi.auth.managers.simple.simple_auth_manager.SimpleAuthManager
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: "airflow:admin"
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /opt/airflow/auth/passwords.json
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+    AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql://airflow:airflow@postgres/airflow
+    AIRFLOW__CELERY__BROKER_URL: redis://:@redis:6379/0
+    AIRFLOW__CORE__FERNET_KEY: ""
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__API_AUTH__JWT_SECRET: local-dev-jwt-secret-change-me
+    AIRFLOW__API__SECRET_KEY: local-dev-api-secret-change-me
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: "30"
+    AIRFLOW__CELERY__WORKER_CONCURRENCY: "8"
+    # --- Observability: Airflow-native OpenTelemetry metrics + traces ---------------------------
+    # Airflow 3.3 reads the standard OTEL_* variables (its own otel_host/port keys are deprecated);
+    # the same exporter settings are used by our task-level spans/metrics.
+    AIRFLOW__METRICS__OTEL_ON: "true"
+    AIRFLOW__METRICS__OTEL_PREFIX: airflow
+    AIRFLOW__TRACES__OTEL_ON: "true"
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+    OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+    OTEL_TRACES_EXPORTER: otlp_proto_http
+    OTEL_METRIC_EXPORT_INTERVAL: "10000"
+    OTEL_SERVICE_NAME: airflow
+    # --- Pipeline connections (use a secrets backend in production) -----------------------------
+    AIRFLOW_CONN_WAREHOUSE: postgres://warehouse:warehouse@warehouse:5432/warehouse
+    AIRFLOW_CONN_MINIO: '{"conn_type": "aws", "login": "pipelines", "password": "pipelines123", "extra": {"endpoint_url": "http://s3:9000", "region_name": "us-east-1"}}'
+    AIRFLOW_CONN_OPEN_METEO: '{"conn_type": "http", "host": "${WEATHER_API_URL:-https://api.open-meteo.com}"}'
+    AIRFLOW_CONN_FX_API: '{"conn_type": "http", "host": "${FX_API_URL:-https://api.frankfurter.dev}"}'
+    AIRFLOW_CONN_WEAVIATE_DEFAULT: '{"conn_type": "generic", "host": "weaviate", "port": 8080, "extra": {"grpc_port": 50051}}'
+    AIRFLOW_CONN_OPENAI_DEFAULT: '{"conn_type": "http", "host": "https://api.openai.com", "password": "${OPENAI_API_KEY:-}"}'
+    PIPELINES_EMBEDDING_PROVIDER: ${PIPELINES_EMBEDDING_PROVIDER:-hashing}
+    PIPELINES_EMBEDDING_MODEL: ${PIPELINES_EMBEDDING_MODEL:-text-embedding-3-small}
+  volumes:
+    # Hot-reload DAGs and library code during development (the image already contains both).
+    - ./dags:/opt/airflow/dags
+    - ./src/airflow_pipelines:/home/airflow/.local/lib/python3.12/site-packages/airflow_pipelines
+    - airflow-auth:/opt/airflow/auth
+    - airflow-logs:/opt/airflow/logs
+  user: "${AIRFLOW_UID:-50000}:0"
+  depends_on: &airflow-common-depends-on
+    redis:
+      condition: service_healthy
+    postgres:
+      condition: service_healthy
+
+services:
+  # ---------------------------------------------------------------- Airflow metadata + broker
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 10s
+      retries: 5
+      start_period: 5s
+    restart: always
+
+  redis:
+    image: redis:7.2-bookworm
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 30s
+      retries: 50
+      start_period: 30s
+    restart: always
+
+  # ---------------------------------------------------------------- Airflow components
+  airflow-init:
+    <<: *airflow-common
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        set -e
+        /entrypoint airflow version
+        python /opt/pipelines-init/create_buckets.py
+        # Simple auth manager credentials (dev only): airflow / airflow
+        mkdir -p /opt/airflow/auth
+        echo '{"airflow": "airflow"}' > /opt/airflow/auth/passwords.json
+        chown -R "${AIRFLOW_UID:-50000}:0" /opt/airflow/auth /opt/airflow/logs
+    environment:
+      <<: *airflow-common-env
+      _AIRFLOW_DB_MIGRATE: "true"
+      S3_ENDPOINT_URL: http://s3:9000
+      S3_BUCKETS: landing,lake,recipes
+    user: "0:0"
+    volumes:
+      - ./docker/airflow/create_buckets.py:/opt/pipelines-init/create_buckets.py:ro
+      - airflow-auth:/opt/airflow/auth
+      - airflow-logs:/opt/airflow/logs
+    depends_on:
+      <<: *airflow-common-depends-on
+      s3:
+        condition: service_started
+
+  airflow-apiserver:
+    <<: *airflow-common
+    command: api-server
+    ports:
+      - "${AIRFLOW_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/version"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8974/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-dag-processor:
+    <<: *airflow-common
+    command: dag-processor
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-triggerer:
+    <<: *airflow-common
+    command: triggerer
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type TriggererJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-worker:
+    <<: *airflow-common
+    command: celery worker
+    deploy:
+      replicas: ${AIRFLOW_WORKERS:-2}
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - 'celery --app airflow.providers.celery.executors.celery_executor.app inspect ping -d "celery@$${HOSTNAME}"'
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    environment:
+      <<: *airflow-common-env
+      DUMB_INIT_SETSID: "0"
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-apiserver:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+
+  flower:
+    <<: *airflow-common
+    command: celery flower
+    ports:
+      - "${FLOWER_PORT:-5555}:5555"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:5555/healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  # ---------------------------------------------------------------- Data services
+  warehouse:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: warehouse
+      POSTGRES_PASSWORD: warehouse
+      POSTGRES_DB: warehouse
+    ports:
+      - "${WAREHOUSE_PORT:-5434}:5432"
+    volumes:
+      - warehouse-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "warehouse"]
+      interval: 10s
+      retries: 5
+    restart: always
+
+  s3:
+    # RustFS: Apache-2.0, S3-compatible drop-in for MinIO (MinIO no longer publishes images).
+    image: rustfs/rustfs:1.0.7
+    environment:
+      RUSTFS_ACCESS_KEY: pipelines
+      RUSTFS_SECRET_KEY: pipelines123
+      RUSTFS_VOLUMES: /data
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "${S3_PORT:-9000}:9000"
+      - "${S3_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - s3-data:/data
+    restart: always
+
+  weaviate:
+    image: cr.weaviate.io/semitechnologies/weaviate:1.33.0
+    command: ["--host", "0.0.0.0", "--port", "8080", "--scheme", "http"]
+    environment:
+      QUERY_DEFAULTS_LIMIT: "25"
+      AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: "true"
+      PERSISTENCE_DATA_PATH: /var/lib/weaviate
+      DEFAULT_VECTORIZER_MODULE: none
+      CLUSTER_HOSTNAME: node1
+      PROMETHEUS_MONITORING_ENABLED: "true"
+    ports:
+      - "${WEAVIATE_PORT:-8085}:8080"
+      - "${WEAVIATE_GRPC_PORT:-50051}:50051"
+    volumes:
+      - weaviate-data:/var/lib/weaviate
+    restart: always
+
+  # ---------------------------------------------------------------- Observability
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.140.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./docker/otel/collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "${OTLP_GRPC_PORT:-4317}:4317"
+      - "${OTLP_HTTP_PORT:-4318}:4318"
+    restart: always
+
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    ports:
+      - "${JAEGER_PORT:-16686}:16686"
+    restart: always
+
+  prometheus:
+    image: prom/prometheus:v3.13.7
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-lifecycle
+      - --web.enable-otlp-receiver
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./k8s/charts/pipelines-platform/files/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    restart: always
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.99.0
+    command: ["--redis.addr=redis://redis:6379", "--check-keys=default"]
+    restart: always
+
+  grafana:
+    image: grafana/grafana:12.3.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./k8s/charts/pipelines-platform/files/grafana:/var/lib/grafana/dashboards:ro
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    depends_on:
+      - prometheus
+      - jaeger
+    restart: always
+
+volumes:
+  airflow-auth:
+  postgres-db:
+  warehouse-db:
+  s3-data:
+  weaviate-data:
+  prometheus-data:
+  airflow-logs:

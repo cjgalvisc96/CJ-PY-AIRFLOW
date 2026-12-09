@@ -1,0 +1,105 @@
+{{- if .Values.s3.enabled }}
+{{- $s := .Values.s3 }}
+{{- if not $s.existingSecret }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: s3-credentials
+  labels: {{- include "platform.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  accessKey: {{ $s.accessKey | quote }}
+  secretKey: {{ $s.secretKey | quote }}
+---
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: s3
+  labels: {{- include "platform.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "platform.selector" "s3" | nindent 4 }}
+  ports:
+    - {name: api, port: 9000}
+    - {name: console, port: 9001}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: s3
+  labels: {{- include "platform.labels" . | nindent 4 }}
+spec:
+  serviceName: s3
+  replicas: 1
+  selector:
+    matchLabels: {{- include "platform.selector" "s3" | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "platform.selector" "s3" | nindent 8 }}
+        {{- include "platform.labels" . | nindent 8 }}
+    spec:
+      securityContext: {{- include "platform.podSecurity" . | nindent 8 }}
+      containers:
+        - name: rustfs
+          image: {{ $s.image }}
+          ports: [{containerPort: 9000, name: api}, {containerPort: 9001, name: console}]
+          env:
+            - {name: RUSTFS_VOLUMES, value: /data}
+            - {name: RUSTFS_CONSOLE_ENABLE, value: "true"}
+            - name: RUSTFS_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: {{ include "platform.s3Secret" . }}, key: accessKey}}
+            - name: RUSTFS_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: {{ include "platform.s3Secret" . }}, key: secretKey}}
+          readinessProbe:
+            tcpSocket: {port: 9000}
+            periodSeconds: 10
+          resources: {{- toYaml $s.resources | nindent 12 }}
+          volumeMounts: [{name: data, mountPath: /data}]
+  volumeClaimTemplates:
+    {{- include "platform.pvc" (dict "root" . "size" $s.storage) | nindent 4 }}
+---
+# Idempotent bucket creation, run after every install/upgrade (DB/storage init decoupled from
+# the workloads that use it).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: s3-create-buckets
+  labels: {{- include "platform.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 10
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: create-buckets
+          image: {{ $s.bucketJobImage }}
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-c"]
+          args:
+            - |
+              import os, time, boto3
+              s3 = boto3.client("s3", endpoint_url="http://s3:9000", region_name="us-east-1",
+                                aws_access_key_id=os.environ["KEY"], aws_secret_access_key=os.environ["SECRET"])
+              for _ in range(60):
+                  try:
+                      existing = {b["Name"] for b in s3.list_buckets().get("Buckets", [])}
+                      break
+                  except Exception as exc:
+                      print("waiting for s3", exc); time.sleep(5)
+              else:
+                  raise SystemExit("s3 not ready")
+              for bucket in os.environ["BUCKETS"].split(","):
+                  if bucket not in existing:
+                      s3.create_bucket(Bucket=bucket); print("created", bucket)
+          env:
+            - name: BUCKETS
+              value: {{ join "," $s.buckets | quote }}
+            - name: KEY
+              valueFrom: {secretKeyRef: {name: {{ include "platform.s3Secret" . }}, key: accessKey}}
+            - name: SECRET
+              valueFrom: {secretKeyRef: {name: {{ include "platform.s3Secret" . }}, key: secretKey}}
+{{- end }}

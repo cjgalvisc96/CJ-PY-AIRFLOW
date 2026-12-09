@@ -1,0 +1,120 @@
+# Base values for the official chart: apache-airflow/airflow 1.22.0 (helm repo https://airflow.apache.org)
+# Overlays: values-dev.yaml (kind) and values-prod.yaml.
+defaultAirflowTag: "3.3.2"
+airflowVersion: "3.3.2"
+
+# Our image = official image + airflow_pipelines library + DAGs baked in (Dockerfile).
+images:
+  airflow:
+    repository: airflow-pipelines
+    tag: local
+    pullPolicy: IfNotPresent
+  otelCollector:
+    repository: otel/opentelemetry-collector-contrib
+    tag: "0.140.0"
+
+executor: CeleryExecutor
+
+# DAGs are baked into the image: no git-sync / shared volume to keep in sync.
+dags:
+  persistence:
+    enabled: false
+  gitSync:
+    enabled: false
+
+workers:
+  celery:
+    replicas: 2
+  resources:
+    requests: {cpu: 250m, memory: 1Gi}
+    limits: {memory: 2Gi}
+
+flower:
+  enabled: true
+
+statsd:
+  enabled: false   # replaced by native OpenTelemetry metrics
+
+# Run migrations / user creation as regular Jobs, not post-install hooks: with hooks,
+# `helm upgrade --install --wait` deadlocks (pods wait for migrations, the hook waits for the pods).
+migrateDatabaseJob:
+  useHelmHooks: false
+  applyCustomEnv: false
+
+createUserJob:
+  useHelmHooks: false
+  applyCustomEnv: false
+  defaultUser:
+    username: airflow
+    password: airflow
+    email: airflow@example.com
+    firstName: Airflow
+    lastName: Admin
+
+config:
+  core:
+    load_examples: "False"
+    dags_are_paused_at_creation: "True"
+  metrics:
+    otel_prefix: airflow
+  celery:
+    worker_concurrency: 8
+  scheduler:
+    enable_health_check: "True"
+  # Traces are switched on here rather than with otelCollector.tracesEnabled: chart 1.22.0 then sets
+  # OTEL_TRACES_EXPORTER=otlp (= gRPC in Airflow) against the collector's HTTP /v1/traces endpoint.
+  traces:
+    otel_on: "True"
+
+# The chart already sets OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_PROTOCOL (http/protobuf), the metrics
+# endpoint and the export interval (metricsEnabled); duplicating them is rejected by the API server.
+# We only add the base endpoint (traces + airflow_pipelines.common.observability) and the HTTP
+# trace exporter.
+env:
+  - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://airflow-otel-collector:4318"}
+  - {name: OTEL_TRACES_EXPORTER, value: otlp_proto_http}
+  - {name: PIPELINES_EMBEDDING_PROVIDER, value: hashing}
+
+# Pipeline connections (AIRFLOW_CONN_*) come from a Secret, never from plain values.
+extraEnvFrom: |
+  - secretRef:
+      name: airflow-pipelines-connections
+
+otelCollector:
+  metricsEnabled: true
+  tracesEnabled: false   # see config.traces above
+  metricExportIntervalMs: 10000
+  config: |
+    extensions:
+      health_check:
+        endpoint: 0.0.0.0:13133
+    receivers:
+      otlp:
+        protocols:
+          grpc: {endpoint: "0.0.0.0:{{ .Values.ports.otelCollectorOtlpGrpc }}"}
+          http: {endpoint: "0.0.0.0:{{ .Values.ports.otelCollectorOtlpHttp }}"}
+    processors:
+      memory_limiter: {check_interval: 5s, limit_percentage: 80, spike_limit_percentage: 25}
+      batch: {timeout: 5s}
+      resource/env:
+        attributes:
+          - {key: deployment.environment, value: "{{ .Release.Namespace }}", action: upsert}
+    exporters:
+      # Push to Prometheus' native OTLP receiver: keeps Airflow's exponential histograms.
+      otlphttp/prometheus:
+        endpoint: http://prometheus.platform.svc:9090/api/v1/otlp
+        tls: {insecure: true}
+      otlp/jaeger:
+        endpoint: jaeger.platform.svc:4317
+        tls: {insecure: true}
+    service:
+      extensions: [health_check]
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, resource/env, batch]
+          exporters: [otlp/jaeger]
+        metrics:
+          receivers: [otlp]
+          processors: [memory_limiter, resource/env, batch]
+          exporters: [otlphttp/prometheus]

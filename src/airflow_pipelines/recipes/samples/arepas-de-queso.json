@@ -1,0 +1,18 @@
+{
+  "name": "Arepas de Queso",
+  "cuisine": "Colombian",
+  "servings": 4,
+  "ingredients": [
+    "2 cups precooked white corn meal",
+    "2 cups warm water",
+    "1 cup grated mozzarella",
+    "1 tbsp butter",
+    "1 tsp salt"
+  ],
+  "instructions": [
+    "Mix corn meal, salt and warm water; rest the dough 5 minutes.",
+    "Knead in the cheese and butter.",
+    "Shape 8 discs about 1 cm thick.",
+    "Cook on a buttered griddle over medium heat 6 minutes per side until golden."
+  ]
+}

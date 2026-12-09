@@ -1,0 +1,70 @@
+# Base values. Environment overlays: values-dev.yaml (kind, everything in-cluster) and
+# values-prod.yaml (managed data services, in-cluster observability only).
+
+global:
+  # Namespace where the official Airflow chart is released (used for scrape targets).
+  airflowNamespace: airflow
+  airflowReleaseName: airflow
+  storageClass: ""   # "" = cluster default
+
+warehouse:
+  enabled: true
+  image: postgres:16
+  database: warehouse
+  username: warehouse
+  # Dev default only. In production set existingSecret (keys: username, password).
+  password: warehouse
+  existingSecret: ""
+  storage: 2Gi
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 1Gi}
+
+s3:
+  enabled: true
+  # RustFS: S3-compatible object store (MinIO stopped publishing images).
+  image: rustfs/rustfs:1.0.7
+  accessKey: pipelines
+  secretKey: pipelines123
+  existingSecret: ""   # keys: accessKey, secretKey
+  storage: 5Gi
+  buckets: [landing, lake, recipes]
+  # Image with python + boto3 used by the bucket-creation hook Job.
+  bucketJobImage: airflow-pipelines:local
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 1Gi}
+
+weaviate:
+  enabled: true
+  image: cr.weaviate.io/semitechnologies/weaviate:1.33.0
+  storage: 2Gi
+  resources:
+    requests: {cpu: 200m, memory: 512Mi}
+    limits: {memory: 2Gi}
+
+prometheus:
+  enabled: true
+  image: prom/prometheus:v3.13.7
+  retention: 7d
+  storage: 5Gi
+  resources:
+    requests: {cpu: 100m, memory: 512Mi}
+    limits: {memory: 2Gi}
+
+grafana:
+  enabled: true
+  image: grafana/grafana:12.3.0
+  adminUser: admin
+  adminPassword: admin
+  existingSecret: ""   # keys: admin-user, admin-password
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}
+
+jaeger:
+  enabled: true
+  image: jaegertracing/jaeger:2.23.0
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 1Gi}

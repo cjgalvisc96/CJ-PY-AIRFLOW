@@ -1,0 +1,21 @@
+{
+  "name": "Pozole Rojo",
+  "cuisine": "Mexican",
+  "servings": 8,
+  "ingredients": [
+    "1 kg pork shoulder",
+    "800 g cooked hominy",
+    "4 guajillo chiles",
+    "2 ancho chiles",
+    "1 onion",
+    "4 garlic cloves",
+    "1 tsp oregano",
+    "Cabbage, radish, lime to garnish"
+  ],
+  "instructions": [
+    "Simmer pork with half the onion and garlic for 2 hours.",
+    "Toast and soak the chiles, blend with remaining onion and garlic, and strain.",
+    "Add chile sauce and hominy to the broth; simmer 30 minutes.",
+    "Shred the pork back in and serve with garnishes."
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "name": "Beef Empanadas",
+  "cuisine": "Argentinian",
+  "servings": 12,
+  "ingredients": [
+    "12 empanada discs",
+    "500 g ground beef",
+    "2 onions, diced",
+    "1 red pepper, diced",
+    "2 hard boiled eggs",
+    "12 green olives",
+    "1 tsp cumin",
+    "1 tsp paprika",
+    "1 egg for brushing"
+  ],
+  "instructions": [
+    "Saute onions and pepper until soft, add beef and spices and cook through; cool.",
+    "Fill each disc with beef, a slice of egg and an olive.",
+    "Fold and crimp the edges (repulgue).",
+    "Brush with egg and bake at 200C for 20 minutes."
+  ]
+}

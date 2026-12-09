@@ -1,0 +1,60 @@
+# Alerting rules on the golden signals of the Airflow platform and the pipelines.
+# Metric names come from Airflow's native OpenTelemetry metrics (pushed via the OTel Collector),
+# Flower, the Redis exporter and our own business counters (airflow_pipelines.common.observability).
+groups:
+  - name: airflow-platform
+    rules:
+      - alert: AirflowSchedulerHeartbeatMissing
+        expr: sum(rate(airflow_scheduler_heartbeat_total[5m])) == 0 or absent(airflow_scheduler_heartbeat_total)
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: Airflow scheduler is not heartbeating
+          runbook: docs/operations/runbooks.md#scheduler-heartbeat-missing
+      - alert: AirflowDagImportErrors
+        expr: max(airflow_dag_processing_import_errors) > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} DAG file(s) fail to import"
+          runbook: docs/operations/runbooks.md#dag-import-errors
+      - alert: AirflowTasksStarving
+        expr: max(airflow_scheduler_tasks_starving) > 0
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: Tasks cannot be scheduled because pools are exhausted
+          runbook: docs/operations/runbooks.md#tasks-starving
+  - name: celery
+    rules:
+      - alert: CeleryNoWorkersOnline
+        expr: sum(flower_worker_online) < 1 or absent(flower_worker_online)
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: No Celery worker is online
+          runbook: docs/operations/runbooks.md#celery-workers-down
+      - alert: CeleryQueueBacklog
+        expr: max(airflow_executor_queued_tasks) > 20
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} tasks queued for more than 10 minutes: scale the workers"
+          runbook: docs/operations/runbooks.md#celery-queue-backlog
+  - name: pipelines
+    rules:
+      - alert: PipelineTaskFailures
+        expr: sum by (dag_id) (last_over_time(airflow_ti_failures_total[15m])) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "Task failures in {{ $labels.dag_id }}"
+          runbook: docs/operations/runbooks.md#task-failures
+      - alert: OrdersRejectedRatioHigh
+        expr: |
+          sum(last_over_time(pipeline_rows_total{pipeline="orders",stage="rejected"}[1h]))
+            / clamp_min(sum(last_over_time(pipeline_rows_total{pipeline="orders",stage=~"validated|rejected"}[1h])), 1)
+          > 0.05
+        labels: {severity: warning}
+        annotations:
+          summary: More than 5% of partner order rows were rejected in the last hour
+          runbook: docs/operations/runbooks.md#orders-rejected-ratio-high

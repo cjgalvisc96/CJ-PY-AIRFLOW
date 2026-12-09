@@ -1,0 +1,76 @@
+# Production overlay. Everything secret comes from pre-created Secrets (External Secrets Operator
+# syncing from AWS Secrets Manager / Vault); nothing sensitive lives in values.
+images:
+  airflow:
+    repository: ghcr.io/your-org/airflow-pipelines   # pushed by CI, immutable tag per commit
+    tag: "1.0.0"
+    pullPolicy: IfNotPresent
+
+# Managed Postgres (RDS/Aurora) for metadata + Celery result backend; PgBouncer in front.
+postgresql:
+  enabled: false
+data:
+  metadataSecretName: airflow-metadata-db        # key: connection
+  resultBackendSecretName: airflow-metadata-db
+pgbouncer:
+  enabled: true
+  maxClientConn: 200
+  metadataPoolSize: 20
+
+fernetKeySecretName: airflow-fernet-key
+apiSecretKeySecretName: airflow-api-secret-key
+jwtSecretName: airflow-jwt-secret
+
+# The connections Secret (airflow-pipelines-connections) is managed externally in prod.
+extraSecrets: {}
+
+createUserJob:
+  enabled: false     # users come from SSO (FAB OAuth / LDAP)
+
+scheduler:
+  replicas: 2
+  podDisruptionBudget: {enabled: true, config: {maxUnavailable: 1}}
+  resources:
+    requests: {cpu: "1", memory: 2Gi}
+    limits: {memory: 4Gi}
+
+apiServer:
+  replicas: 2
+  podDisruptionBudget: {enabled: true, config: {maxUnavailable: 1}}
+
+triggerer:
+  replicas: 2
+
+workers:
+  celery:
+    replicas: 3
+    # Scale Celery workers on queued + running tasks (requires KEDA in the cluster).
+    keda:
+      enabled: true
+      minReplicaCount: 3
+      maxReplicaCount: 20
+  podDisruptionBudget: {enabled: true, config: {maxUnavailable: 1}}
+  resources:
+    requests: {cpu: "1", memory: 2Gi}
+    limits: {memory: 4Gi}
+
+# Task logs to S3 instead of worker-local disks.
+config:
+  logging:
+    remote_logging: "True"
+    remote_base_log_folder: s3://your-org-airflow-logs/prod
+    remote_log_conn_id: aws_default
+
+otelCollector:
+  metricExportIntervalMs: 30000
+
+env:
+  - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://airflow-otel-collector:4318"}
+  - {name: OTEL_TRACES_EXPORTER, value: otlp_proto_http}
+  - {name: PIPELINES_EMBEDDING_PROVIDER, value: openai}
+  - {name: PIPELINES_EMBEDDING_MODEL, value: text-embedding-3-small}
+
+ingress:
+  apiServer:
+    enabled: true
+    hosts: [{name: airflow.example.com, tls: {enabled: true, secretName: airflow-tls}}]

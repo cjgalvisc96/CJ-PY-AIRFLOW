@@ -1,0 +1,21 @@
+{
+  "name": "Fluffy Buttermilk Pancakes",
+  "cuisine": "American",
+  "servings": 4,
+  "ingredients": [
+    "2 cups flour",
+    "2 tbsp sugar",
+    "2 tsp baking powder",
+    "1/2 tsp baking soda",
+    "1/2 tsp salt",
+    "2 cups buttermilk",
+    "2 eggs",
+    "3 tbsp melted butter"
+  ],
+  "instructions": [
+    "Whisk the dry ingredients.",
+    "Whisk buttermilk, eggs and butter separately.",
+    "Combine gently leaving small lumps.",
+    "Cook 1/4 cup portions on a hot griddle until bubbles form, flip and cook 1 more minute."
+  ]
+}

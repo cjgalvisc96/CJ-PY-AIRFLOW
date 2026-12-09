@@ -1,0 +1,13 @@
+.venv
+.git
+**/__pycache__
+.pytest_cache
+.coverage
+htmlcov
+logs
+k8s
+whirl
+tests
+docker
+.whirl
+*.egg-info

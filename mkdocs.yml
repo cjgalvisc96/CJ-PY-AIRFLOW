@@ -1,0 +1,48 @@
+site_name: Airflow Pipelines
+site_description: Real-life Apache Airflow 3.3 pipelines with Celery, OpenTelemetry, Whirl and Helm
+repo_url: ""
+theme:
+  name: material
+  features: [navigation.sections, navigation.top, content.code.copy, search.highlight]
+  palette:
+    - scheme: default
+      toggle: {icon: material/brightness-7, name: Dark mode}
+    - scheme: slate
+      toggle: {icon: material/brightness-4, name: Light mode}
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc: {permalink: true}
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+nav:
+  - Home: index.md
+  - Architecture: architecture/overview.md
+  - Pipelines:
+      - Simple — weather: pipelines/simple-weather.md
+      - Normal — partner orders: pipelines/normal-orders.md
+      - Complex — recipes RAG (chapter 14): pipelines/complex-recipes-rag.md
+  - Development:
+      - Getting started: development/getting-started.md
+      - Testing: development/testing.md
+      - Screenshots: development/screenshots.md
+  - Operations:
+      - Local stack (Celery): operations/local-stack.md
+      - Kubernetes (Helm): operations/kubernetes.md
+      - Observability: operations/observability.md
+      - Runbooks: operations/runbooks.md
+  - Decisions (ADRs):
+      - adr/index.md
+      - 0001 Thin DAGs over a library: adr/0001-thin-dags-library.md
+      - 0002 CeleryExecutor + Flower: adr/0002-celery-executor.md
+      - 0003 RustFS as local S3: adr/0003-rustfs-s3.md
+      - 0004 Self-provided vectors: adr/0004-self-provided-vectors.md
+      - 0005 OTel push to Prometheus OTLP: adr/0005-otel-prometheus-otlp.md
+      - 0006 Whirl for offline end-to-end: adr/0006-whirl.md
+      - 0007 Official chart + platform chart: adr/0007-helm-official-chart.md

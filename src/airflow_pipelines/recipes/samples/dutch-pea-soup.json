@@ -1,0 +1,21 @@
+{
+  "name": "Dutch Pea Soup (Snert)",
+  "cuisine": "Dutch",
+  "servings": 6,
+  "ingredients": [
+    "500 g split green peas",
+    "1 pork hock",
+    "1 smoked sausage (rookworst)",
+    "2 carrots",
+    "1 leek",
+    "1 celeriac",
+    "1 onion",
+    "2 litres water"
+  ],
+  "instructions": [
+    "Rinse the peas and simmer with the pork hock in the water for 1 hour.",
+    "Dice the vegetables and add them; cook 45 minutes stirring often.",
+    "Remove the hock, shred the meat and return it.",
+    "Warm the sausage in the soup for 15 minutes, slice it and serve the thick soup next day for best flavour."
+  ]
+}

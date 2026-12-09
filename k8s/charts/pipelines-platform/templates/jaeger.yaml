@@ -1,0 +1,40 @@
+{{- if .Values.jaeger.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: jaeger
+  labels: {{- include "platform.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "platform.selector" "jaeger" | nindent 4 }}
+  ports:
+    - {name: ui, port: 16686}
+    - {name: otlp-grpc, port: 4317}
+    - {name: otlp-http, port: 4318}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jaeger
+  labels: {{- include "platform.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "platform.selector" "jaeger" | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "platform.selector" "jaeger" | nindent 8 }}
+        {{- include "platform.labels" . | nindent 8 }}
+    spec:
+      securityContext: {{- include "platform.podSecurity" . | nindent 8 }}
+      containers:
+        - name: jaeger
+          image: {{ .Values.jaeger.image }}
+          ports:
+            - {containerPort: 16686, name: ui}
+            - {containerPort: 4317, name: otlp-grpc}
+            - {containerPort: 4318, name: otlp-http}
+          readinessProbe:
+            tcpSocket: {port: 16686}
+          resources: {{- toYaml .Values.jaeger.resources | nindent 12 }}
+{{- end }}
