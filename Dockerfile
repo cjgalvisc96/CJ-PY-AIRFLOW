@@ -1,7 +1,7 @@
 # Production image: official Airflow + our library + DAGs baked in.
 # Used by docker compose (dev), CI and the Helm chart (Kubernetes).
 ARG AIRFLOW_VERSION=3.3.2
-ARG PYTHON_VERSION=3.12
+ARG PYTHON_VERSION=3.14
 FROM apache/airflow:${AIRFLOW_VERSION}-python${PYTHON_VERSION}
 
 ARG AIRFLOW_VERSION

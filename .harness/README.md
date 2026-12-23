@@ -4,6 +4,23 @@ Work on this repository is done by a small team of role-specialized agents coord
 **Lead** (harness engineering). Each role has a charter in its `role.md` stating its mission,
 responsibilities, inputs, outputs and, most importantly, its **boundaries**.
 
+## Layout
+
+Everything an AI coding agent needs to work on this project lives in this folder, whichever
+model or tool drives it:
+
+```
+.harness/
+├── <role>/role.md   # the team: architect, developer, devops, lead, sre, tester
+├── rules/           # always-on constraints: airflow, architecture, coding-style, testing
+├── skills/          # step-by-step procedures: add-dag-task, add-pipeline
+└── commands/        # runnable workflows: quality-gate
+```
+
+Tool-specific folders only **link** here. `AGENTS.md` at the project root is the entry point
+most tools read; `CLAUDE.md` and `.claude/{commands,rules,skills}` are symlinks into this
+folder. To support another tool, add a link — do not copy the content.
+
 ## The team
 
 | Role | File | Owns |
@@ -39,4 +56,14 @@ responsibilities, inputs, outputs and, most importantly, its **boundaries**.
 - **Observable by default**: failures are counted, business volumes are measured, spans wrap I/O.
 - **SOLID, DRY, KISS, YAGNI**: overengineering is a defect.
 
-The concrete, checkable rules live in [`.claude/rules/`](../.claude/rules/).
+The concrete, checkable rules live in [`.harness/rules/`](rules/).
+
+## Rules, skills and commands
+
+- **Rules** are always-on constraints, loaded through the root `CLAUDE.md`. They mirror what
+  `import-linter`, ruff, pyright, vulture, pytest and the DAG integrity tests enforce.
+- **Skills** are step-by-step procedures for recurring structural tasks.
+- **Commands** are runnable workflows; `quality-gate` is what CI runs.
+
+The role-based team is described [above](#the-team). Where this folder and `docs/`
+disagree, `docs/` (and its ADRs) win and these files must be updated.

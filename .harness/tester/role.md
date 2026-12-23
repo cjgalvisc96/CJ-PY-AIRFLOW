@@ -19,7 +19,7 @@ that every DAG runs end-to-end in a production-like environment.
 
 ## Inputs
 
-- Developer changes, Lead acceptance criteria, `.claude/rules/testing.md`.
+- Developer changes, Lead acceptance criteria, `.harness/rules/testing.md`.
 
 ## Outputs
 

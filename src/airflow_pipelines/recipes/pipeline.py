@@ -89,7 +89,7 @@ def preprocess(ds: str, conn_id: str, bucket: str) -> dict[str, Any]:
             chunks.extend(
                 create_chunks(recipe, fallback_name=posixpath.basename(key).removesuffix(".json"))
             )
-        except (ValueError, json.JSONDecodeError):
+        except ValueError, json.JSONDecodeError:
             rejected.append(key)
     if not chunks:
         raise ValueError(f"All {len(keys)} recipe files were rejected: {rejected}")

@@ -7,7 +7,7 @@ observability, a full test pyramid and Helm charts for Kubernetes.
 
 | | |
 |-|-|
-| **Runtime** | Airflow 3.3.2 · Python 3.12 · CeleryExecutor (2 workers) + Flower |
+| **Runtime** | Airflow 3.3.2 · Python 3.14 · CeleryExecutor (2 workers) + Flower |
 | **Data** | Postgres warehouse · S3 (RustFS locally) · Weaviate vector store |
 | **Observability** | OpenTelemetry → Prometheus (native histograms) · Grafana dashboard · Jaeger traces · alerts with runbooks |
 | **Quality** | 100% branch coverage (gate 97%) · ruff · pyright · vulture · import-linter contracts |
@@ -147,7 +147,8 @@ docker/                     compose configs: OTel Collector, Prometheus, Grafana
 k8s/                        kind config, official-chart values, pipelines-platform chart, deploy.sh
 scripts/                    Playwright screenshots, Helm env lint
 docs/                       mkdocs site: architecture, pipelines, testing, operations, ADRs
-.claude/  .agents/          AI-assisted development harness: rules, skills, quality gate, role charters
+.harness/  AGENTS.md       AI-assisted development harness: rules, skills, quality gate, role charters
+.claude/  CLAUDE.md       symlinks into .harness/ and AGENTS.md
 ```
 
 ## Documentation
@@ -159,6 +160,6 @@ task docs:screenshots    # regenerate docs/assets/screenshots with Playwright (s
 
 ## Contributing
 
-Read the hard rules in [`.claude/rules/`](.claude/rules/) first. For a new pipeline or a new task,
-follow the steps in [`.claude/skills/`](.claude/skills/). A change is done when `task check:all` is
+Read the hard rules in [`.harness/rules/`](.harness/rules/) first. For a new pipeline or a new task,
+follow the steps in [`.harness/skills/`](.harness/skills/). A change is done when `task check:all` is
 green and the affected DAGs pass `task whirl:ci`.

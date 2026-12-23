@@ -19,7 +19,7 @@ without loosening any of them.
 
 ## Inputs
 
-- A task from the Lead, `.claude/rules/`, `.claude/skills/` and the existing pipelines as examples.
+- A task from the Lead, `.harness/rules/`, `.harness/skills/` and the existing pipelines as examples.
 
 ## Outputs
 

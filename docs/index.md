@@ -43,5 +43,6 @@ whirl/envs/pipelines/     # offline Whirl environment (MockServer, RustFS, Weavi
 docker/                   # compose configs: OTel collector, Prometheus, Grafana provisioning
 k8s/                      # kind config, official-chart values, pipelines-platform chart, deploy.sh
 scripts/screenshots.py    # Playwright screenshots for these docs
-.claude/  .agents/        # AI-assisted development harness (rules, skills, role charters)
+.harness/  AGENTS.md      # AI-assisted development harness (rules, skills, role charters)
+.claude/  CLAUDE.md      # symlinks into .harness/ and AGENTS.md
 ```

@@ -17,7 +17,7 @@ x-airflow-common: &airflow-common
     context: .
     args:
       AIRFLOW_VERSION: "3.3.2"
-      PYTHON_VERSION: "3.12"
+      PYTHON_VERSION: "3.14"
   env_file:
     - path: .env
       required: false
@@ -61,7 +61,7 @@ x-airflow-common: &airflow-common
   volumes:
     # Hot-reload DAGs and library code during development (the image already contains both).
     - ./dags:/opt/airflow/dags
-    - ./src/airflow_pipelines:/home/airflow/.local/lib/python3.12/site-packages/airflow_pipelines
+    - ./src/airflow_pipelines:/home/airflow/.local/lib/python3.14/site-packages/airflow_pipelines
     - airflow-auth:/opt/airflow/auth
     - airflow-logs:/opt/airflow/logs
   user: "${AIRFLOW_UID:-50000}:0"

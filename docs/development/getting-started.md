@@ -6,7 +6,7 @@
 `helm`.
 
 ```bash
-task env:create     # Python 3.12 venv, Airflow 3.3.2 + providers pinned by the official constraints
+task env:create     # Python 3.14 venv, Airflow 3.3.2 + providers pinned by the official constraints
 task check:all      # what CI runs
 ```
 
@@ -23,6 +23,6 @@ are picked up without rebuilding the image.
 
 ## Conventions
 
-The hard rules live in `.claude/rules/` (architecture, Airflow idioms, coding style, testing) and the
-recurring procedures in `.claude/skills/` (`add-pipeline`, `add-dag-task`). They apply to humans and
+The hard rules live in `.harness/rules/` (architecture, Airflow idioms, coding style, testing) and the
+recurring procedures in `.harness/skills/` (`add-pipeline`, `add-dag-task`). They apply to humans and
 agents alike.

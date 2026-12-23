@@ -25,7 +25,7 @@ CI — one artifact promoted unchanged from laptop to production.
 ## Boundaries — the DevOps role must NOT
 
 - Put secrets in values files, images or compose for anything beyond local development.
-- Diverge versions between compose, Whirl and Helm (Airflow 3.3.2 / Python 3.12 everywhere).
+- Diverge versions between compose, Whirl and Helm (Airflow 3.3.2 / Python 3.14 everywhere).
 - Bake environment-specific configuration into the image.
 - Change application boundaries to ease deployment.
 
