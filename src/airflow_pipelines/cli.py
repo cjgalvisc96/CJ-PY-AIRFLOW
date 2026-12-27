@@ -4,8 +4,6 @@ airflow-pipelines seed-orders --ds 2026-12-09
 airflow-pipelines seed-recipes --ds 2026-12-09
 """
 
-from __future__ import annotations
-
 import argparse
 from collections.abc import Sequence
 from datetime import date

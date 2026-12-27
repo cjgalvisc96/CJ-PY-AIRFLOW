@@ -4,8 +4,6 @@ Chunk ids are UUIDv5 of the chunk *content*: if a recipe's text changes, its chu
 change too, which is how the pipeline detects updated recipes (book section 14.7).
 """
 
-from __future__ import annotations
-
 import re
 import uuid
 from typing import Any

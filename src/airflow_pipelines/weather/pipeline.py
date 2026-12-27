@@ -7,8 +7,6 @@ Source API: https://open-meteo.com (free, no key). The connection ``open_meteo``
 points to ``https://api.open-meteo.com``; in Whirl it points to a MockServer.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from typing import Any
 

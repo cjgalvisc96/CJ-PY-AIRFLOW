@@ -10,8 +10,6 @@ first and opt in with ``AIRFLOW_E2E_SEEDED=1``::
         airflow-pipelines seed-orders --ds $(date -u -d yesterday +%F)
 """
 
-from __future__ import annotations
-
 import os
 import time
 

@@ -11,8 +11,6 @@ Book flow (DockerOperator + vectorvault CLI)  ->  this implementation (TaskFlow 
     (new) validation     -> validate_ingestion        retrieval smoke test
 """
 
-from __future__ import annotations
-
 import json
 import posixpath
 from importlib import resources

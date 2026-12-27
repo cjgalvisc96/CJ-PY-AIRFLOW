@@ -20,8 +20,6 @@ partition ─► preprocess (chunk) ─► ensure collection ─► compare ─�
 * A retrieval smoke test ("the R in RAG") gates the run.
 """
 
-from __future__ import annotations
-
 from datetime import timedelta
 
 import pendulum

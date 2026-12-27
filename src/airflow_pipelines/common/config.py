@@ -4,8 +4,6 @@ Everything can be overridden with environment variables, so the same code runs
 in docker compose, Whirl, CI and Kubernetes without changes.
 """
 
-from __future__ import annotations
-
 import os
 from dataclasses import dataclass, field
 

@@ -15,8 +15,6 @@ enrich ─► warehouse (create + load partition) ─► SQL quality checks ─�
   triggers `normal_sales_report`.
 """
 
-from __future__ import annotations
-
 import pendulum
 from airflow.providers.amazon.aws.sensors.s3 import S3KeySensor
 from airflow.providers.common.sql.operators.sql import (

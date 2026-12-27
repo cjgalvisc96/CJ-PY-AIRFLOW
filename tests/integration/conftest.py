@@ -4,8 +4,6 @@ Connections are injected as ``AIRFLOW_CONN_*`` environment variables, exactly ho
 docker compose stack and the Helm chart provide them, so the real hooks are exercised.
 """
 
-from __future__ import annotations
-
 import json
 import time
 

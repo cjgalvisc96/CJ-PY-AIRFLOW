@@ -1,7 +1,5 @@
 """Currency conversion using daily ECB reference rates (https://frankfurter.dev)."""
 
-from __future__ import annotations
-
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 

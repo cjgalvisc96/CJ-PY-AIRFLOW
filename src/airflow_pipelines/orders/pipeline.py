@@ -11,8 +11,6 @@ Warehouse (Postgres): ``fact_orders`` (partitioned logically by ``order_date``) 
 ``daily_sales_kpis`` (built by the downstream, asset-scheduled report DAG).
 """
 
-from __future__ import annotations
-
 import json
 import posixpath
 import random

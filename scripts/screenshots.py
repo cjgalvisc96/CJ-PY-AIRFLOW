@@ -7,8 +7,6 @@ Usage (stack up and DAGs run at least once):
 Each shot is independent: a failing page is reported and the rest are still captured.
 """
 
-from __future__ import annotations
-
 import argparse
 import os
 import re

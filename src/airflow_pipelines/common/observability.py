@@ -13,8 +13,6 @@ set (unit tests, a laptop without the stack) the OTel API falls back to no-op
 providers, so instrumentation never breaks a task.
 """
 
-from __future__ import annotations
-
 import functools
 import logging
 import os

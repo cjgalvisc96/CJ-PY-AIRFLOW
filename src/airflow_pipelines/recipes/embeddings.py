@@ -9,8 +9,6 @@ Vectors are computed in Airflow and stored in Weaviate as *self-provided* vector
 vector database needs no model module and no secrets.
 """
 
-from __future__ import annotations
-
 import hashlib
 import math
 import re

@@ -1,7 +1,5 @@
 """Pure, dependency-free validation of raw order records (easy to unit-test)."""
 
-from __future__ import annotations
-
 import csv
 import io
 from dataclasses import dataclass, field

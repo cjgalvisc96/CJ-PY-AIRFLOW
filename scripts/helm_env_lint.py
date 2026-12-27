@@ -6,8 +6,6 @@ happens when values add an env var the official chart already injects (e.g. OTEL
     helm template ... | python scripts/helm_env_lint.py
 """
 
-from __future__ import annotations
-
 import sys
 from collections import Counter
 

@@ -4,8 +4,6 @@ Airflow reads its configuration at import time, so the environment is prepared h
 any test module imports Airflow. Every xdist worker gets its own throwaway AIRFLOW_HOME.
 """
 
-from __future__ import annotations
-
 import os
 import tempfile
 

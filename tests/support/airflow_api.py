@@ -4,8 +4,6 @@ Works against any deployment: docker compose (:8080), Whirl (:5000) or a Kuberne
 port-forward. Mirrors what ``whirl ci`` does: authenticate, unpause, trigger, poll.
 """
 
-from __future__ import annotations
-
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime

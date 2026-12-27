@@ -8,8 +8,6 @@
 * Publishes the `warehouse.weather_daily` asset for downstream consumers.
 """
 
-from __future__ import annotations
-
 import pendulum
 from airflow.providers.common.sql.operators.sql import SQLExecuteQueryOperator
 from airflow.sdk import Asset, dag, task
